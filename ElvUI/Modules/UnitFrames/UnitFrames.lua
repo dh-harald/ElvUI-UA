@@ -72,6 +72,8 @@ local function GetBarTexture()
 	local path = LSM and LSM:Fetch("statusbar", E.db.unitframe.statusbar)
 	return path or "Interface\\Buttons\\WHITE8x8"
 end
+-- Shared with AdditionalPower.lua.
+UF.GetBarTexture = GetBarTexture
 
 -- ---------------------------------------------------------------------
 -- Settings: `P.unitframe` -- fonts, `colors`, and the per-unit
@@ -1354,21 +1356,39 @@ function UF:Construct_CustomTexts(frame)
 	frame.customTexts = {}
 end
 
--- `point` -- "Health"/"Power"/"InfoPanel"/"Frame" (real ElvUI's own
--- exact 4 values, `attachToValues` in ElvUI_Config/UnitFrames.lua).
+-- `point` -- "Health"/"Power"/"InfoPanel"/"Frame" (ElvUI-vanilla's four
+-- values), or "AdditionalPower" (below).
 -- Mirrors real ElvUI's own `UF:GetObjectAnchorPoint` exactly: falls back
 -- to the frame itself for an unknown/"Frame" point, and to Health if the
 -- requested element exists but isn't currently shown (e.g. Power
 -- disabled, or InfoPanel disabled) -- avoids anchoring to an invisible
 -- element.
+--
+-- "AdditionalPower" (retail's fifth value, the player's druid mana bar,
+-- AdditionalPower.lua) never falls back: that bar is a separate frame that
+-- hides outside Bear/Cat Form, and a text on it hides with it (see
+-- CustomTextLayer).
 local function GetCustomTextAnchor(frame, point)
 	local target = frame[point]
 	if not target or point == "Frame" then
 		return frame
+	elseif point == "AdditionalPower" then
+		return target
 	elseif not target:IsShown() then
 		return frame.Health
 	end
 	return target
+end
+
+-- The frame a Custom Text's FontString is created on: Health's raised text
+-- layer, or the Additional Power bar's own text layer for a text attached to
+-- that bar, so it is drawn above the bar and hidden together with it.
+local function CustomTextLayer(frame, point)
+	local holder = frame.AdditionalPower
+	if point == "AdditionalPower" and holder and holder.textLayer then
+		return holder.textLayer
+	end
+	return frame.Health.textLayer
 end
 
 -- `tags` is the SAME table UpdateFrame already built for Health/Power/
@@ -1397,6 +1417,14 @@ function UF:UpdateCustomTexts(frame, tags)
 
 	for objectName, objectDB in pairs(customTexts) do
 		local fontString = frame.customTexts[objectName]
+		-- A text moved to or from the Additional Power bar gets a new
+		-- FontString on the other layer; the old one is hidden and dropped.
+		local layer = CustomTextLayer(frame, objectDB.attachTextTo or "Health")
+		if fontString and fontString.elvLayer ~= layer then
+			fontString:Hide()
+			self:HideTagIcon(fontString)
+			fontString = nil
+		end
 		if not fontString then
 			-- Parented to Health's own raised text layer regardless of
 			-- WHICH element this text is anchored/positioned to
@@ -1407,7 +1435,8 @@ function UF:UpdateCustomTexts(frame, tags)
 			-- directly to `frame` renders BEHIND Health/Power (both
 			-- explicitly raised to frame's base level + 2), regardless
 			-- of draw layer.
-			fontString = frame.Health.textLayer:CreateFontString(nil, "OVERLAY")
+			fontString = layer:CreateFontString(nil, "OVERLAY")
+			fontString.elvLayer = layer
 			frame.customTexts[objectName] = fontString
 		end
 
@@ -2311,6 +2340,12 @@ function UF:UpdateFrame(frame)
 		if okCombo and tonumber(offset) then comboOffset = offset end
 	end
 	healthHeight = healthHeight - comboOffset
+
+	-- The druid's separate mana bar (AdditionalPower.lua); it takes no room
+	-- on the frame.
+	if frame.AdditionalPower and self.UpdateAdditionalPower then
+		pcall(self.UpdateAdditionalPower, self, frame)
+	end
 
 	frame.Health:ClearAllPoints()
 	frame.Health:SetPoint("TOPLEFT", frame, "TOPLEFT", barLeft, -INSET - comboOffset)

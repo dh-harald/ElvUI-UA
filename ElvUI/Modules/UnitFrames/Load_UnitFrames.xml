@@ -8,6 +8,8 @@
 	<Script file="AuraFilter.lua"/>
 	<Script file="CastTracker.lua"/>
 	<Script file="ComboPoints.lua"/>
+	<Script file="DruidManaEstimate.lua"/>
+	<Script file="AdditionalPower.lua"/>
 	<Script file="EnergyManaRegen.lua"/>
 	<Script file="Threat.lua"/>
 	<Script file="AuraBars.lua"/>

@@ -56,6 +56,11 @@ local function Construct_PlayerFrame()
 		UF:Construct_PowerBar(frame, settings.power.height)
 		UF:Construct_EnergyManaRegen(frame)
 	end
+	-- Mana bar in Bear and Cat Form, a separate bar with its own mover
+	-- (AdditionalPower.lua).
+	if E.myclass == "DRUID" then
+		UF:Construct_AdditionalPowerBar(frame)
+	end
 	UF:Construct_NameText(frame)
 	UF:Construct_Portrait(frame, settings.portrait and settings.portrait.width or 40)
 

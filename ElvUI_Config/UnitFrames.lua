@@ -418,6 +418,23 @@ end
 -- in place is expected to reach the sidebar without any extra "refresh"
 -- call -- untested in-game, flag if a new entry doesn't appear until
 -- navigating away and back.
+-- Custom Text anchors: ElvUI-vanilla's four, plus retail's "Additional
+-- Power" on a druid's player frame, the only one that has that bar.
+-- UnitClass, not E.myclass: this file may run before ElvUI's OnInitialize.
+local function AttachToValues(dbKey)
+	local values = {
+		["Health"] = L["Health"],
+		["Power"] = L["Power"],
+		["InfoPanel"] = L["Information Panel"],
+		["Frame"] = L["Frame"],
+	}
+	local _, class = UnitClass("player")
+	if dbKey == "player" and class == "DRUID" then
+		values["AdditionalPower"] = L["Additional Power"]
+	end
+	return values
+end
+
 local function CustomTextArgs(dbKey)
 	local args = {
 		intro = {
@@ -474,12 +491,7 @@ local function CustomTextArgs(dbKey)
 					type = "select",
 					name = L["Attach To"],
 					order = 5,
-					values = {
-						["Health"] = L["Health"],
-						["Power"] = L["Power"],
-						["InfoPanel"] = L["Information Panel"],
-						["Frame"] = L["Frame"],
-					},
+					values = AttachToValues(dbKey),
 					get = function() return getTable().attachTextTo end,
 					set = function(_, value) getTable().attachTextTo = value end,
 				},
@@ -1125,6 +1137,98 @@ local function UnitFrameArgs(dbKey, hasRestIcon, hasDebuffs, hasBuffs, hasCastba
 					type = "toggle",
 					name = L["Auto-Hide"],
 					disabled = function() return not unitTable().combobar.enable end,
+				},
+			},
+		}
+	end
+
+	-- Player only: retail ElvUI's Class Bar tab, of which only its
+	-- Additional Power group exists here (the druid's mana in Bear/Cat Form,
+	-- AdditionalPower.lua); hidden for every other class, as retail hides
+	-- that group. Retail's class bar controls themselves (enable, height,
+	-- style, detach) are left out: the player has no class bar on this
+	-- client. Every field is read live by the poll.
+	if dbKey == "player" then
+		args.classbar = {
+			type = "group",
+			name = L["Class Bar"],
+			order = 16,
+			hidden = function() return E.myclass ~= "DRUID" end,
+			args = {
+				additionalGroup = {
+					order = 20,
+					type = "group",
+					name = L["Additional Power"],
+					guiInline = true,
+					get = function(info) return unitTable().classAdditional[ info[getn(info)] ] end,
+					set = function(info, value) unitTable().classAdditional[ info[getn(info)] ] = value end,
+					args = {
+						width = {
+							order = 1,
+							type = "range",
+							name = L["Width"],
+							min = 15, max = 1000, step = 1,
+						},
+						height = {
+							order = 2,
+							type = "range",
+							name = L["Height"],
+							min = 5, max = 500, step = 1,
+						},
+						orientation = {
+							order = 3,
+							type = "select",
+							name = L["Frame Orientation"],
+							values = { HORIZONTAL = L["Horizontal"], VERTICAL = L["Vertical"] },
+						},
+						-- Strata names are the client's own tokens, shown
+						-- untranslated as in retail.
+						frameStrata = {
+							order = 4,
+							type = "select",
+							name = L["Frame Strata"],
+							values = {
+								BACKGROUND = "BACKGROUND", LOW = "LOW", MEDIUM = "MEDIUM",
+								HIGH = "HIGH", DIALOG = "DIALOG", TOOLTIP = "TOOLTIP",
+							},
+						},
+						frameLevel = {
+							order = 5,
+							type = "range",
+							name = L["Frame Level"],
+							min = 1, max = 128, step = 1,
+						},
+						autoHide = {
+							order = 6,
+							type = "toggle",
+							name = L["Auto-Hide"],
+						},
+						altManaGroup = {
+							order = 10,
+							type = "group",
+							name = L["Additional Power"],
+							guiInline = true,
+							get = function(info) return E.db.unitframe.altManaPowers.DRUID[ info[getn(info)] ] end,
+							set = function(info, value) E.db.unitframe.altManaPowers.DRUID[ info[getn(info)] ] = value end,
+							args = {
+								info = {
+									order = 0,
+									type = "description",
+									name = L["Will display mana when the main power is:"],
+								},
+								Rage = {
+									order = 1,
+									type = "toggle",
+									name = L["Rage"],
+								},
+								Energy = {
+									order = 2,
+									type = "toggle",
+									name = L["Energy"],
+								},
+							},
+						},
+					},
 				},
 			},
 		}

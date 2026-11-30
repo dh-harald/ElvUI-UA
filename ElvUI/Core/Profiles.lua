@@ -309,6 +309,36 @@ local function MoveTargetGlow(nameplates)
 	if nameplates.units.TARGET.glowStyle == nil then nameplates.units.TARGET.glowStyle = style end
 end
 
+-- ElvUI-vanilla's DruidAltMana class bar -> retail's Additional Power
+-- switches. Only "bar off" carries over: `power.druidMana = false` or
+-- `classbar.enable = false` turns off both druid switches. The vanilla bar's
+-- other settings (an attached layout, the percentage text) have no
+-- counterpart on retail's separate bar. `classbar.enable` is consumed as
+-- well: retail hides Additional Power together with the class bar, no other
+-- class bar exists on the player here, and a kept `false` would switch the
+-- bar off again on every login. The other `classbar` keys are retail's too
+-- and stay.
+local function MigrateDruidMana(unitframe, player)
+	local off = false
+	if type(player.power) == "table" then
+		if player.power.druidMana == false then off = true end
+		player.power.druidMana = nil
+	end
+	local classbar = player.classbar
+	if type(classbar) == "table" then
+		if classbar.enable == false then off = true end
+		classbar.enable = nil
+		classbar.additionalPowerText = nil
+	end
+	if not off then return end
+
+	if type(unitframe.altManaPowers) ~= "table" then unitframe.altManaPowers = {} end
+	local powers = unitframe.altManaPowers
+	if type(powers.DRUID) ~= "table" then powers.DRUID = {} end
+	powers.DRUID.Rage = false
+	powers.DRUID.Energy = false
+end
+
 function E:MigrateProfileData(profile)
 	if type(profile) ~= "table" then return end
 
@@ -371,6 +401,9 @@ function E:MigrateProfileData(profile)
 		end
 		pet.happiness = nil
 	end
+
+	local player = type(units) == "table" and units.player
+	if type(player) == "table" then MigrateDruidMana(profile.unitframe, player) end
 end
 
 -- Migrations that must look at a profile as it was STORED, before Init.lua

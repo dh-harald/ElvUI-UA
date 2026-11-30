@@ -75,6 +75,13 @@ Two addons ship together:
   for the overheal
 - Combo point bar on the target frame (rogue, and druid in Cat Form):
   filled or spaced, auto-hides at 0 points, colours per point
+- Druid mana in Bear and Cat Form as retail ElvUI's separate Additional
+  Power bar, with its own mover: size, orientation, strata, auto-hide at
+  full mana, and per-form switches (rage / energy); a Custom Text can be
+  attached to it, with retail's `[mana:*]` tags (e.g. `[mana:current-max]`)
+  for the druid's mana in form. The 1.12.1 client does not report the
+  mana of a druid in form, so there it is estimated from the shapeshift cost
+  and the regeneration ticks (the method of the DruidBar addon)
 - Energy/mana regeneration tick on the player power bar (ported from retail
   ElvUI Classic, off by default): a white spark runs to the next energy or
   mana tick, a yellow one counts down the five-second rule after mana is

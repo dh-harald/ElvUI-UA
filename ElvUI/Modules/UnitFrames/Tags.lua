@@ -40,6 +40,57 @@ Methods["health:deficit:shortvalue"] = Alias("health:deficit")
 Methods["power:current:shortvalue"] = Alias("power:current")
 Methods["power:max:shortvalue"] = Alias("power:max")
 
+-- Retail's `mana:*` tags: the unit's mana whatever its power shows. For the
+-- player in Bear or Cat Form that is the hidden mana of the Additional Power
+-- bar (AdditionalPower.lua: UnitPower, or the estimate on 1.12.1); for any
+-- other unit, or in caster form, its mana while mana is its power. A unit
+-- without mana gives "". Formats as the power:* tags (UF:FillPowerTags).
+local MANA_FORMATS = {
+	"current", "max", "percent", "current-max", "current-percent",
+	"current-max-percent", "deficit",
+}
+
+local function UnitManaValues(unit)
+	if unit == "player" and UF.GetDruidMana then
+		local cur, max = UF:GetDruidMana()
+		if cur then return cur, max end
+	end
+	local ok, powerType = pcall(UnitPowerType, unit)
+	if not ok or powerType ~= 0 then return nil end
+	local okCur, cur = pcall(UnitMana, unit)
+	local okMax, max = pcall(UnitManaMax, unit)
+	cur, max = okCur and tonumber(cur), okMax and tonumber(max)
+	if not cur or not max or max <= 0 then return nil end
+	return cur, max
+end
+
+local function ManaTag(style)
+	return function(unit)
+		local cur, max = UnitManaValues(unit)
+		if not cur then return "" end
+		local values = {}
+		UF:FillPowerTags(values, cur, max)
+		return values["power:" .. style]
+	end
+end
+
+local manaIndex
+for manaIndex = 1, table.getn(MANA_FORMATS) do
+	local style = MANA_FORMATS[manaIndex]
+	Methods["mana:" .. style] = ManaTag(style)
+	-- Retail's `:shortvalue` forms (none for the percentage).
+	if style ~= "percent" then
+		Methods["mana:" .. style .. ":shortvalue"] = Alias("mana:" .. style)
+	end
+end
+
+-- Retail's `manacolor`: always the mana colour (colors.power.MANA), for
+-- the `mana:*` tags; `powercolor` follows the unit's current power instead.
+Methods["manacolor"] = function()
+	local c = E.db.unitframe.colors.power.MANA
+	return Hex(c.r, c.g, c.b)
+end
+
 -- A player's class colour, an NPC's reaction colour: the same colour the
 -- health bar uses. Retail calls it `classcolor`; `namecolor` is the
 -- ElvUI-vanilla name, kept by retail as a deprecated alias.

@@ -53,6 +53,7 @@ L["Cancel"] = "Отмена"
 --DataBars
 L["ABOVE_THREAT_FORMAT"] = "%s: %.0f%% [на %.0f%% опережаем |cff%02x%02x%02x%s|r]"
 L["Threat Bar"] = "Полоса угрозы"
+L["Additional Class Power"] = "Дополнительный ресурс класса"
 L["Experience"] = "Опыт"
 L["XP:"] = "Опыт:"
 L["Remaining:"] = "Осталось:"

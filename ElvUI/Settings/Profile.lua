@@ -989,6 +989,12 @@ P.unitframe = {
 	fontSize = 10,
 	fontOutline = "MONOCHROMEOUTLINE",
 	statusbar = "ElvUI Norm",
+	-- Retail ElvUI's per-class "show mana as Additional Power while the main
+	-- power is ..." switches; only the druid's apply on this client
+	-- (Modules/UnitFrames/AdditionalPower.lua).
+	altManaPowers = {
+		DRUID = { Energy = true, Rage = true },
+	},
 }
 
 -- transparentHealth/transparentPower are real ElvUI field names, but its
@@ -1264,6 +1270,17 @@ P.unitframe.units.player = {
 		latency = true,
 		format = "REMAINING",
 		spark = true,
+	},
+	-- Retail ElvUI's separate Additional Power bar (the druid's mana in
+	-- Bear/Cat Form) with its own mover; its table and defaults verbatim
+	-- (UF_ClassAdditional). Read by Modules/UnitFrames/AdditionalPower.lua.
+	classAdditional = {
+		width = 260,
+		height = 12,
+		autoHide = false,
+		orientation = "HORIZONTAL",
+		frameStrata = "LOW",
+		frameLevel = 1,
 	},
 }
 
