@@ -374,6 +374,14 @@ local nativeRangeIndicator
 -- macro slot has no range there and is never tinted.
 local RANGE_UPDATE_DELAY = 0.1
 
+-- On Unreal Azeroth every `widget.Method` lookup builds a new function object
+-- (about 72 bytes of garbage), while a method looked up once and called as a
+-- plain function costs nothing and works on any widget of the same type. The
+-- range check visits 60 buttons ten times a second, so it uses methods taken
+-- once from the first action button and its icon (CreateBar), and the icon
+-- each button keeps in `elvRangeIcon`.
+local ButtonIsVisible, IconSetVertexColor
+
 local function RestoreUsableColor(button, icon)
 	local restored
 	if type(_G.ActionButton_UpdateUsable) == "function" then
@@ -390,11 +398,11 @@ local function RestoreUsableColor(button, icon)
 end
 
 local function UpdateButtonRange(button)
-	local icon = _G[button:GetName().."Icon"]
+	local icon = button.elvRangeIcon
 	if not icon then return end
 
 	local outOfRange = false
-	if button:IsVisible() then
+	if ButtonIsVisible(button) then
 		local action = ActionButton_GetPagedID(button)
 		outOfRange = action and Compat.bool(HasAction(action))
 			and Compat.bool(ActionHasRange(action))
@@ -404,7 +412,7 @@ local function UpdateButtonRange(button)
 
 	if outOfRange then
 		local c = E.db.actionbar.noRangeColor
-		icon:SetVertexColor(c.r, c.g, c.b)
+		IconSetVertexColor(icon, c.r, c.g, c.b)
 		button.elvOutOfRange = true
 	elseif button.elvOutOfRange then
 		button.elvOutOfRange = nil
@@ -626,6 +634,15 @@ function M:CreateBar(barDef)
 		if button then
 			pcall(button.SetParent, button, bar)
 			bar.buttons[i] = button
+			-- Read by ActionButton_GetPagedID and the range check, so neither
+			-- has to ask the widget on every call.
+			button.elvBarId = barDef.id
+			local okId, slotId = pcall(button.GetID, button)
+			button.elvSlotId = (okId and tonumber(slotId)) or i
+			local icon = _G[barDef.prefix..i.."Icon"]
+			button.elvRangeIcon = icon
+			ButtonIsVisible = ButtonIsVisible or button.IsVisible
+			if icon then IconSetVertexColor = IconSetVertexColor or icon.SetVertexColor end
 			StyleButton(button, barSettings.showGrid)
 		end
 	end
@@ -770,31 +787,33 @@ local function InstallActionButtonGetPagedID()
 	local original = _G.ActionButton_GetPagedID
 	if type(original) ~= "function" then return end
 
+	-- Our buttons carry their bar and slot id (`elvBarId`/`elvSlotId`, set in
+	-- CreateBar), so they are answered from those fields without a single
+	-- widget call: this runs for every button on every range tick and native
+	-- button update, and on Unreal Azeroth each widget method lookup
+	-- allocates. Bar1 off a bonus page gets the native function's own last
+	-- branch (slot on the current page).
 	_G.ActionButton_GetPagedID = function(button)
-		local okParent, parent = pcall(button.GetParent, button)
-		if okParent and parent then
-			local okName, name = pcall(parent.GetName, parent)
-			if okName and name == "ElvUIActionBarHolder1" then
-				local okOffset, offset = pcall(GetBonusBarOffset)
-				if tonumber(_G.CURRENT_ACTIONBAR_PAGE) == 1 and okOffset
-					and offset and offset > 0 then
-					local numPages = tonumber(_G.NUM_ACTIONBAR_PAGES) or 6
-					local okId, id = pcall(button.GetID, button)
-					if okId and id then
-						return id + ((numPages + offset - 1) * MAX_BUTTONS)
+		local barId = button and button.elvBarId
+		local slotId = barId and button.elvSlotId
+		if slotId then
+			if barId == 1 then
+				local page = tonumber(_G.CURRENT_ACTIONBAR_PAGE)
+				if page == 1 then
+					local okOffset, offset = pcall(GetBonusBarOffset)
+					if okOffset and offset and offset > 0 then
+						local numPages = tonumber(_G.NUM_ACTIONBAR_PAGES) or 6
+						return slotId + ((numPages + offset - 1) * MAX_BUTTONS)
 					end
 				end
-			elseif okName and name then
-				local d
-				for _, d in ipairs(BAR_DEFS) do
-					local pageConst = PAGE_CONST_FOR_BAR[d.id]
-					if pageConst and name == "ElvUIActionBarHolder"..d.id then
-						local page = tonumber(_G[pageConst])
-						local okId, id = pcall(button.GetID, button)
-						if page and okId and id then
-							return id + ((page - 1) * MAX_BUTTONS)
-						end
-					end
+				if page then
+					return slotId + ((page - 1) * MAX_BUTTONS)
+				end
+			else
+				local pageConst = PAGE_CONST_FOR_BAR[barId]
+				local page = pageConst and tonumber(_G[pageConst])
+				if page then
+					return slotId + ((page - 1) * MAX_BUTTONS)
 				end
 			end
 		end

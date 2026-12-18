@@ -80,9 +80,15 @@ local function GetText(button)
 	return text
 end
 
+-- Clears only a text that shows something (`elvShown`): the ticker hides
+-- the text of every button without an aura ten times a second, and on
+-- Unreal Azeroth each widget method lookup allocates.
 local function HideText(button)
 	local text = button.elvTargetAuraText
-	if text then pcall(text.SetText, text, "") end
+	if text and text.elvShown then
+		text.elvShown = nil
+		pcall(text.SetText, text, "")
+	end
 end
 
 -- M:SS below `threshold` seconds (from one minute up), otherwise the
@@ -128,8 +134,13 @@ local function HasCooldown(slot, spell)
 	return IsLongCooldown(GetActionCooldown(slot))
 end
 
+-- Taken once from the first button and called as a plain function, for the
+-- same reason as HideText; it works on every action button.
+local ButtonIsVisible
+
 local function UpdateButton(button, targetName, db)
-	if not Compat.bool(button:IsVisible()) then return HideText(button) end
+	ButtonIsVisible = ButtonIsVisible or button.IsVisible
+	if not Compat.bool(ButtonIsVisible(button)) then return HideText(button) end
 	local slot = ActionButton_GetPagedID(button)
 	local spell = slot and SlotSpell(slot)
 	if not spell then return HideText(button) end
@@ -144,11 +155,12 @@ local function UpdateButton(button, targetName, db)
 	local text = GetText(button)
 	if not text then return end
 	if not E.ApplyCooldownFont(text.elvCooldown, text) then
-		return pcall(text.SetText, text, "")
+		return HideText(button)
 	end
 	local c = db.colors.text
 	text:SetTextColor(c.r, c.g, c.b)
 	text:SetText(FormatTime(left, db.threshold))
+	text.elvShown = true
 end
 
 local function ForEachButton(func, a1, a2)

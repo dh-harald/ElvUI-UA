@@ -126,6 +126,16 @@ local numChildren = 0
 local plateID = 0
 local uiScale
 local styleNext = 0
+local screenWidth, screenHeight = 0, 0
+
+-- On Unreal Azeroth every `widget.Method` lookup builds a new function object
+-- (about 72 bytes of garbage), while a method looked up once and called as a
+-- plain function costs nothing and works on any widget of the same type. The
+-- per-frame update reads a dozen native values from every plate, so it calls
+-- the methods kept here: taken from the first plate and its regions
+-- (OnCreated) and from WorldFrame and UIParent (Initialize). A text or
+-- texture method missing here is looked up on the widget itself.
+local W = {}
 
 local function Fetch(mediaType, name)
 	return LSM and name and LSM:Fetch(mediaType, name)
@@ -151,9 +161,10 @@ local function Mute(region, keepShown)
 	if not keepShown then pcall(region.Hide, region) end
 end
 
-local function IsShown(region)
+-- `method` is the widget type's IsShown from W, when known.
+local function IsShown(region, method)
 	if not region then return false end
-	local ok, shown = pcall(region.IsShown, region)
+	local ok, shown = pcall(method or region.IsShown, region)
 	return ok and Compat.bool(shown)
 end
 
@@ -190,15 +201,20 @@ local function MuteNative(frame)
 end
 
 -- The client may show the native name and level again when it refreshes a
--- plate; they hold data only.
+-- plate (Unreal Azeroth does it every frame); they hold data only.
+local function MuteText(region)
+	pcall(W.textSetAlpha or region.SetAlpha, region, 0)
+	pcall(W.textHide or region.Hide, region)
+end
+
 local function KeepMuted(frame)
-	if IsShown(frame.oldName) then Mute(frame.oldName) end
-	if IsShown(frame.oldLevel) then Mute(frame.oldLevel) end
+	if IsShown(frame.oldName, W.textIsShown) then MuteText(frame.oldName) end
+	if IsShown(frame.oldLevel, W.textIsShown) then MuteText(frame.oldLevel) end
 end
 
 local function NativeText(region)
 	if not region then return "" end
-	local ok, text = pcall(region.GetText, region)
+	local ok, text = pcall(W.textGetText or region.GetText, region)
 	if not ok or not text then return "" end
 	local _, _, trimmed = string.find(text, "^%s*(.-)%s*$")
 	return trimmed or text
@@ -206,8 +222,8 @@ end
 
 local function NativeHealth(frame)
 	local bar = frame.oldHealthBar
-	local okValue, value = pcall(bar.GetValue, bar)
-	local okRange, low, high = pcall(bar.GetMinMaxValues, bar)
+	local okValue, value = pcall(W.barGetValue, bar)
+	local okRange, low, high = pcall(W.barGetMinMaxValues, bar)
 	if not okValue or type(value) ~= "number" then value = 0 end
 	if not okRange or type(high) ~= "number" or high <= 0 then high = 1 end
 	return value, high
@@ -219,7 +235,7 @@ end
 
 -- The plate's level as a number; -1 for a boss or an unknown level.
 function NP:ReadLevel(frame)
-	if IsShown(frame.BossIcon) then return -1 end
+	if IsShown(frame.BossIcon, W.textureIsShown) then return -1 end
 	return tonumber(NativeText(frame.oldLevel)) or -1
 end
 
@@ -228,7 +244,7 @@ end
 -- ElvUI-vanilla leaves out; anything else counts as hostile.
 local function UnitInfo(frame)
 	local bar = frame.oldHealthBar
-	local ok, r, g, b = pcall(bar.GetStatusBarColor, bar)
+	local ok, r, g, b = pcall(W.barGetStatusBarColor, bar)
 	if not ok or type(r) ~= "number" then return 2, "ENEMY_NPC" end
 	if r > 0.9 and g > 0.9 and b < 0.1 then return 4, "ENEMY_NPC" end
 	if r > 0.9 and g < 0.1 and b < 0.1 then return 2, "ENEMY_NPC" end
@@ -244,17 +260,17 @@ end
 -- loses its plate a little early.
 local EDGE_SLACK = 0.5
 
+-- The screen size is WorldFrame's, read once per frame in OnUpdate.
 local function AtScreenEdge(plate)
-	local left, bottom = plate:GetLeft(), plate:GetBottom()
+	local left, bottom = W.plateGetLeft(plate), W.plateGetBottom(plate)
 	if not left or not bottom then return false end
-	local screenWidth, screenHeight = WorldFrame:GetWidth(), WorldFrame:GetHeight()
 	return left <= EDGE_SLACK or bottom <= EDGE_SLACK
-		or plate:GetRight() >= screenWidth - EDGE_SLACK
-		or plate:GetTop() >= screenHeight - EDGE_SLACK
+		or W.plateGetRight(plate) >= screenWidth - EDGE_SLACK
+		or W.plateGetTop(plate) >= screenHeight - EDGE_SLACK
 end
 
 local function IsLit(plate)
-	local ok, alpha = pcall(plate.GetAlpha, plate)
+	local ok, alpha = pcall(W.plateGetAlpha, plate)
 	return not ok or type(alpha) ~= "number" or alpha >= LIT_ALPHA
 end
 
@@ -271,7 +287,7 @@ local function ScaleFactor(plate)
 end
 
 local function ReadUIScale()
-	local ok, scale = pcall(UIParent.GetEffectiveScale, UIParent)
+	local ok, scale = pcall(W.uiGetEffectiveScale or UIParent.GetEffectiveScale, UIParent)
 	if ok and type(scale) == "number" and scale > 0 then return scale end
 	return nil
 end
@@ -471,6 +487,19 @@ function NP:OnCreated(plate)
 	if not bar then return end
 	local border, highlight, name, level, boss, raid = plate:GetRegions()
 
+	if not W.plateIsShown then
+		W.plateIsShown, W.plateGetAlpha = plate.IsShown, plate.GetAlpha
+		W.plateGetLeft, W.plateGetRight = plate.GetLeft, plate.GetRight
+		W.plateGetTop, W.plateGetBottom = plate.GetTop, plate.GetBottom
+		W.barGetValue, W.barGetMinMaxValues = bar.GetValue, bar.GetMinMaxValues
+		W.barGetStatusBarColor = bar.GetStatusBarColor
+	end
+	if name and not W.textGetText then
+		W.textGetText, W.textIsShown = name.GetText, name.IsShown
+		W.textSetAlpha, W.textHide = name.SetAlpha, name.Hide
+	end
+	if highlight and not W.textureIsShown then W.textureIsShown = highlight.IsShown end
+
 	plateID = plateID + 1
 	local frame = CreateFrame("Frame", "ElvUI_NamePlate" .. plateID, plate)
 	frame:SetPoint("CENTER", plate, "CENTER", 0, 0)
@@ -488,6 +517,7 @@ function NP:OnCreated(plate)
 
 	frame.HealthBar = ConstructHealthBar(frame)
 	frame.CastBar = ConstructCastBar(frame)
+	W.castIsShown = W.castIsShown or frame.CastBar.IsShown
 	frame.Buffs = ConstructAuraRow(frame, "LEFT")
 	frame.Buffs.key = "buffs"
 	frame.Debuffs = ConstructAuraRow(frame, "RIGHT")
@@ -814,7 +844,7 @@ function NP:UpdateLevel(frame)
 		return
 	end
 	local r, g, b = 0.9, 0, 0
-	if IsShown(frame.BossIcon) or not tonumber(text) then
+	if IsShown(frame.BossIcon, W.textureIsShown) or not tonumber(text) then
 		text = "??"
 	else
 		local ok, lr, lg, lb = pcall(frame.oldLevel.GetTextColor, frame.oldLevel)
@@ -1003,7 +1033,7 @@ end
 function NP:UpdateCast(frame)
 	local bar = frame.CastBar
 	if not frame.healthShown or not UnitDB(frame).castbar.enable or not UF then
-		if bar:IsShown() then HideCast(frame) end
+		if W.castIsShown(bar) then HideCast(frame) end
 		return
 	end
 	local now = GetTime()
@@ -1162,6 +1192,8 @@ local function SetAuraTime(aura, left)
 end
 
 -- Fills the row's icons from its kept list; returns how many are shown.
+-- `elvShown` marks an icon this function showed, so an empty icon is hidden
+-- once rather than on every tick.
 local function DrawAuras(frame, row, now)
 	local icons, cache = row.icons, row.cache
 	local limit = UnitDB(frame)[row.key].numAuras
@@ -1173,9 +1205,13 @@ local function DrawAuras(frame, row, now)
 			aura.icon:SetTexture(data.texture)
 			if data.count > 1 then aura.count:SetText(data.count) else aura.count:SetText("") end
 			SetAuraTime(aura, data.expiration and (data.expiration - now))
-			aura:Show()
+			if not aura.elvShown then
+				aura.elvShown = true
+				aura:Show()
+			end
 			shown = shown + 1
-		else
+		elseif aura.elvShown then
+			aura.elvShown = nil
 			aura:Hide()
 		end
 	end
@@ -1467,7 +1503,10 @@ local function ConfigureAuraRow(frame, row)
 		local j
 		for j = 1, 4 do SetColor(aura.borderLines[j], general.bordercolor) end
 	end
-	for i = count + 1, getn(icons) do icons[i]:Hide() end
+	for i = count + 1, getn(icons) do
+		icons[i].elvShown = nil
+		icons[i]:Hide()
+	end
 
 	row:SetHeight(height)
 	row.enabled = true
@@ -1598,7 +1637,7 @@ end
 -- Update loop
 -- ---------------------------------------------------------------------
 function NP:ScanPlates()
-	local count = WorldFrame:GetNumChildren()
+	local count = W.worldGetNumChildren(WorldFrame)
 	if count == numChildren then return end
 	numChildren = count
 	local kids = { WorldFrame:GetChildren() }
@@ -1624,7 +1663,7 @@ function NP:RefreshPlate(frame)
 	if NativeText(frame.oldLevel) ~= frame.levelText then
 		self:UpdateLevel(frame)
 	end
-	local mouseover = IsShown(frame.oldHighlight)
+	local mouseover = IsShown(frame.oldHighlight, W.textureIsShown)
 	if mouseover ~= frame.isMouseover then
 		frame.isMouseover = mouseover
 		self:UpdateHighlight(frame)
@@ -1647,7 +1686,7 @@ end
 -- edge), so it is hidden and shown here along with the plate, and also while
 -- the plate is held at a screen edge.
 function NP:UpdatePlate(frame)
-	local shown = IsShown(frame.plate)
+	local shown = IsShown(frame.plate, W.plateIsShown)
 	if not shown and frame.plateShown then ForgetUnit(frame) end
 	frame.plateShown = shown
 	if not shown or AtScreenEdge(frame.plate) then
@@ -1678,7 +1717,7 @@ function NP:UpdatePlate(frame)
 		frame.UnitClass = class
 		frame.threatStatus = threat
 		frame.isTarget = isTarget
-		frame.isMouseover = IsShown(frame.oldHighlight)
+		frame.isMouseover = IsShown(frame.oldHighlight, W.textureIsShown)
 		frame.hasTarget = self.hasTarget
 		self:UpdateStyle(frame)
 		frame:Show()
@@ -1718,6 +1757,8 @@ local function OnUpdate()
 	NP.hasTarget = Compat.bool(UnitExists("target"))
 	NP.comboPoints = NP.hasTarget and ReadComboPoints() or 0
 	uiScale = ReadUIScale()
+	screenWidth = W.worldGetWidth(WorldFrame) or 0
+	screenHeight = W.worldGetHeight(WorldFrame) or 0
 	local now = GetTime()
 	ScanThreat(now)
 	NP.styleTick = now >= styleNext
@@ -1796,6 +1837,9 @@ function NP:Initialize()
 	UF = E.UnitFrames
 	if UF and UF.InitializeCastTracker then UF:InitializeCastTracker() end
 	self:StyleFilterConfigure()
+	W.worldGetNumChildren = WorldFrame.GetNumChildren
+	W.worldGetWidth, W.worldGetHeight = WorldFrame.GetWidth, WorldFrame.GetHeight
+	W.uiGetEffectiveScale = UIParent.GetEffectiveScale
 	self.Frame = CreateFrame("Frame")
 	self.Frame:SetScript("OnUpdate", OnUpdate)
 	self:RegisterEvent("PLAYER_ENTERING_WORLD")
