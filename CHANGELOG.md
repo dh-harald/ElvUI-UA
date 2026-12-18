@@ -1,3 +1,20 @@
+# [0.17.0](https://github.com/dh-harald/ElvUI-UA/compare/v0.16.0...v0.17.0) (2026-12-18)
+
+
+### Bug Fixes
+
+* **Merchant:** show proper rarity colors on buyback window ([34f23e2](https://github.com/dh-harald/ElvUI-UA/commit/34f23e21fcfc696714347c9f2b7b62f58cadf0f8))
+
+
+### Features
+
+* **AdditionalPower:** initial commit ([55ea4fc](https://github.com/dh-harald/ElvUI-UA/commit/55ea4fcf68927eb3ece4f8ec044064c5d1f49794))
+
+
+### Performance Improvements
+
+* avoid widget method lookups in hot update loops ([8f0f4f4](https://github.com/dh-harald/ElvUI-UA/commit/8f0f4f488fa91645d6bd6d188e83b812ff3a64e9))
+
 # [0.16.0](https://github.com/dh-harald/ElvUI-UA/compare/v0.15.0...v0.16.0) (2026-11-24)
 
 
