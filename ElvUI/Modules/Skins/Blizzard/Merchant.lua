@@ -232,11 +232,37 @@ local function SetSlotQuality(slotName, r, g, b)
 end
 
 -- Buyback items have no link on either client (`GetBuybackItemLink` does
--- not exist). On UA `GetBuybackItemInfo` returns the quality as its 4th
--- value (the count is the 5th); on the legacy client the 4th value is the
--- count and there is no quality at all, so the name line of a hidden
--- tooltip filled by `SetBuybackItem` is read instead -- the client colours
--- it by quality.
+-- not exist), and `GetBuybackItemInfo` carries no quality on either: its 4th
+-- value is the stack count. A sold item was in the bags first, so the colour
+-- of every bag item's link is remembered by name while a merchant is open
+-- and at login (`bagColors`), and a buyback slot looks its name up there.
+-- An item sold before a reload is not remembered and keeps the plain slot.
+-- The legacy client also colours the name line of a hidden tooltip filled by
+-- `SetBuybackItem` by quality, which covers that case there; on Unreal
+-- Azeroth that line is always white and `GetItemInfo` does not accept a name.
+local bagColors = {}
+
+local function RememberBagColors()
+	local bag
+	for bag = 0, 4 do
+		local slots = tonumber(GetContainerNumSlots(bag)) or 0
+		local slot
+		for slot = 1, slots do
+			local link = GetContainerItemLink(bag, slot)
+			local name = link and Compat.match(link, "%[(.-)%]")
+			local r, g, b = S:GetLinkColor(link)
+			if name and r then
+				local color = bagColors[name]
+				if not color then
+					color = {}
+					bagColors[name] = color
+				end
+				color[1], color[2], color[3] = r, g, b
+			end
+		end
+	end
+end
+
 local scanTooltip
 local function ScanBuybackColor(index)
 	if not scanTooltip then
@@ -260,15 +286,11 @@ local function ScanBuybackColor(index)
 end
 
 local function BuybackColor(index)
-	local ok, name, _, _, quality = pcall(GetBuybackItemInfo, index)
+	local ok, name = pcall(GetBuybackItemInfo, index)
 	if not ok or not name or name == "" then return end
-	if Compat.isUA then
-		quality = tonumber(quality)
-		if not quality then return end
-		local okColor, r, g, b = pcall(GetItemQualityColor, quality)
-		if okColor and r then return r, g, b end
-		return
-	end
+	local color = bagColors[name]
+	if color then return color[1], color[2], color[3] end
+	if Compat.isUA then return end
 	return ScanBuybackColor(index)
 end
 
@@ -522,6 +544,22 @@ local function ApplyMerchantSkin()
 		S:SecureHook("MerchantFrame_UpdateBuybackInfo", UpdateBuybackQuality)
 	end)
 	if not qualityOk then S:ReportSkinProblem() end
+
+	-- Bag colours for BuybackColor: now, after each loading screen, when a
+	-- merchant opens (before anything there is sold) and on every bag change
+	-- while it is open (an item looted meanwhile). The "last sold" slot is
+	-- repainted after the merchant-open scan, which can run after the native
+	-- fill of that slot.
+	local bagWatch = CreateFrame("Frame")
+	bagWatch:RegisterEvent("PLAYER_ENTERING_WORLD")
+	bagWatch:RegisterEvent("MERCHANT_SHOW")
+	bagWatch:RegisterEvent("BAG_UPDATE")
+	bagWatch:SetScript("OnEvent", function()
+		if event == "BAG_UPDATE" and not frame:IsShown() then return end
+		pcall(RememberBagColors)
+		if event == "MERCHANT_SHOW" then pcall(UpdateLastBuybackQuality) end
+	end)
+	pcall(RememberBagColors)
 end
 
 local function LoadSkin()
