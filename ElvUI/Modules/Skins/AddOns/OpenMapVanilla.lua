@@ -51,7 +51,7 @@ local function LoadSkin()
 	if type(map) ~= "table" or type(map.SetBorder) ~= "function" or not window or not map.view then return end
 	local close, size = map.closeButton, map.sizeButton
 
-	S:CreatePanel(window)
+	local panel = S:CreatePanel(window)
 	CreateWell(window, map.view)
 	if close then
 		S:StyleCloseButton(close)
@@ -65,7 +65,13 @@ local function LoadSkin()
 
 	-- Retail ElvUI's `S:HandleMaxMinFrame`: an up arrow enlarges, a down
 	-- arrow shrinks.
+	-- The panel is opaque in full screen: the action bars and data texts lie
+	-- right under its edges there.
 	BORDER.OnSize = function(full, width)
+		if panel then
+			local c = S.PANEL_COLOR
+			pcall(panel.SetBackdropColor, panel, c[1], c[2], c[3], full and 1 or c[4])
+		end
 		if size then S:StyleSquareIconButton(size, full and "DOWN" or "UP") end
 		if map.title then pcall(map.title.SetWidth, map.title, width - 2 * TITLE_MARGIN) end
 		if map.hint then pcall(map.hint.SetWidth, map.hint, width - 2 * BORDER.left) end

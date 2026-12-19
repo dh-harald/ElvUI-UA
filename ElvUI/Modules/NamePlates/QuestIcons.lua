@@ -14,7 +14,7 @@ local NP = E:GetModule("NamePlates")
 --   (QUEST_MONSTERS_KILLED, "%s slain: %d/%d"), so they need no database;
 -- - item objectives name only the item; which units drop it comes from a
 --   quest source, an add-on database registered with NP:RegisterQuestSource
---   (QuestSourcePfQuest.lua). Without one, item objectives show nothing.
+--   (the QuestSource*.lua files). Without one, item objectives show nothing.
 --
 -- Same-named units share their markers. Quests under a collapsed quest log
 -- header are not listed by the client and show nothing. When two quests

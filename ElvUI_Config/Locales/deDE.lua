@@ -914,7 +914,7 @@ L["Stack Counter"] = "Stapel-Zähler"
 --NamePlates quest icons
 L["Quest Icon"] = "Questsymbol"
 L["Hide Icon"] = "Symbol ausblenden"
-L["QUEST_ICON_DESC"] = "Totenkopf: eine Einheit, die du noch töten musst. Ausrufezeichen: eine Einheit, die einen Gegenstand fallen lässt, den du noch sammeln musst (benötigt pfQuest). Die Zahl gibt an, wie viele noch fehlen."
+L["QUEST_ICON_DESC"] = "Totenkopf: eine Einheit, die du noch töten musst. Ausrufezeichen: eine Einheit, die einen Gegenstand fallen lässt, den du noch sammeln musst (benötigt eines dieser Addons: pfQuest, EH_Quest, KoQuest, unrealQuest, Questie, IDouQuest). Die Zahl gibt an, wie viele noch fehlen."
 
 --Bags
 L["Item Count Font"] = "Gegenstandszähler Schriftart"

@@ -914,7 +914,7 @@ L["Stack Counter"] = "Contador de acumulaciones"
 --NamePlates quest icons
 L["Quest Icon"] = "Icono de Misión"
 L["Hide Icon"] = "Ocultar Icono"
-L["QUEST_ICON_DESC"] = "Calavera: una unidad que aún tienes que matar. Signo de exclamación: una unidad que suelta un objeto que aún tienes que recoger (requiere pfQuest). El número indica cuántos faltan."
+L["QUEST_ICON_DESC"] = "Calavera: una unidad que aún tienes que matar. Signo de exclamación: una unidad que suelta un objeto que aún tienes que recoger (requiere uno de estos addons: pfQuest, EH_Quest, KoQuest, unrealQuest, Questie, IDouQuest). El número indica cuántos faltan."
 
 --Bags
 L["Item Count Font"] = "Fuente del contador de objetos"

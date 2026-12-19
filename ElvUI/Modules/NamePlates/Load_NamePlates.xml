@@ -3,4 +3,7 @@
 	<Script file="StyleFilter.lua"/>
 	<Script file="QuestIcons.lua"/>
 	<Script file="QuestSourcePfQuest.lua"/>
+	<Script file="QuestSourceUnrealQuest.lua"/>
+	<Script file="QuestSourceQuestie.lua"/>
+	<Script file="QuestSourceIDouQuest.lua"/>
 </Ui>

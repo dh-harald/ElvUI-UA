@@ -166,7 +166,8 @@ Two addons ship together:
   type, auras, combat state, your role, instance or cooldowns); quest icons
   (a skull on mobs you still have to kill and a "!" on mobs that drop an
   item you still need, with the number left; kill objectives come from the
-  quest log, item drops from pfQuest's database when pfQuest is installed);
+  quest log, item drops from the database of an installed quest add-on:
+  pfQuest, EH_Quest, KoQuest, unrealQuest, Questie or IDouQuest);
   sized by the UI scale; enemy nameplates switched on at login;
   per-unit-type settings for friendly/enemy players and NPCs
 - Fonts: the General → Media default font and size, combat text and name
