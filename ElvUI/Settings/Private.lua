@@ -117,6 +117,7 @@ V.skins = {
 	},
 	addons = {
 		bagzen = true,
+		openmapvanilla = true,
 		punyauras = true,
 		undercut = true,
 	},

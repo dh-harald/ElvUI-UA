@@ -9,6 +9,7 @@ local SKIN_DESC = L["Requires /reload to take effect."]
 -- Addon folder of each `skins.addons` toggle.
 local ADDON_FOLDERS = {
 	bagzen = "Bagzen",
+	openmapvanilla = "OpenMapVanilla",
 	punyauras = "PunyAuras",
 	undercut = "UnderCut",
 }
@@ -192,6 +193,7 @@ E.Options.args.skins = {
 			end,
 			args = {
 				bagzen = { type = "toggle", name = "Bagzen", desc = SKIN_DESC },
+				openmapvanilla = { type = "toggle", name = "OpenMap Vanilla", desc = SKIN_DESC },
 				punyauras = { type = "toggle", name = "PunyAuras", desc = SKIN_DESC },
 				undercut = { type = "toggle", name = "UnderCut", desc = SKIN_DESC },
 			},
