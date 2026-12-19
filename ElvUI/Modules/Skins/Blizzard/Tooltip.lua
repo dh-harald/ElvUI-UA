@@ -96,21 +96,24 @@ local function ApplyColors(tt)
 	PlaceBackdrop(tt)
 end
 
+local function AnchorBackdrop(tt, backdrop)
+	pcall(backdrop.ClearAllPoints, backdrop)
+	pcall(backdrop.SetPoint, backdrop, "TOPLEFT", tt, "TOPLEFT", BACKDROP_INSET, -BACKDROP_INSET)
+	pcall(backdrop.SetPoint, backdrop, "BOTTOMRIGHT", tt, "BOTTOMRIGHT", -BACKDROP_INSET, BACKDROP_INSET)
+end
+
 -- `backdrop` is an optional frame of the tooltip's owner to draw the body on,
 -- instead of a new one.
 local function CreateBackdrop(tt, backdrop)
 	if tt.elvTooltipBackdrop then return end
 
-	if backdrop then
-		pcall(backdrop.ClearAllPoints, backdrop)
-	else
+	if not backdrop then
 		local ok, frame = pcall(CreateFrame, "Frame", nil, tt)
 		if not ok or not frame then return end
 		backdrop = frame
 	end
 
-	pcall(backdrop.SetPoint, backdrop, "TOPLEFT", tt, "TOPLEFT", BACKDROP_INSET, -BACKDROP_INSET)
-	pcall(backdrop.SetPoint, backdrop, "BOTTOMRIGHT", tt, "BOTTOMRIGHT", -BACKDROP_INSET, BACKDROP_INSET)
+	AnchorBackdrop(tt, backdrop)
 	pcall(backdrop.SetBackdrop, backdrop, FLAT_BACKDROP)
 	pcall(backdrop.EnableMouse, backdrop, false)
 	backdrop.elvSurface = true
@@ -226,6 +229,32 @@ function S:AddSkinnedTooltip(name, backdrop)
 	table.insert(TOOLTIPS, name)
 	SkinTooltip(tt, backdrop)
 	return true
+end
+
+-- Gives a tooltip's body the size of a `width` x `height` tooltip, held at
+-- `point`, the corner the tooltip grows from. Without `point` the body follows
+-- the tooltip again.
+--
+-- For a tooltip that gets lines added after the client refilled it, on every
+-- frame: on UA a body anchored to both corners is drawn at the size the refill
+-- gave the tooltip, and re-anchoring or resizing it after the lines were added
+-- comes too late for that frame. A size that stays the same between frames
+-- holds (all measured).
+function S:SetTooltipBodySize(tt, point, width, height)
+	local backdrop = tt.elvTooltipBackdrop
+	if not backdrop then return end
+	if not point then
+		AnchorBackdrop(tt, backdrop)
+		return
+	end
+
+	local x, y = 0, 0
+	if string.find(point, "LEFT") then x = BACKDROP_INSET elseif string.find(point, "RIGHT") then x = -BACKDROP_INSET end
+	if string.find(point, "TOP") then y = -BACKDROP_INSET elseif string.find(point, "BOTTOM") then y = BACKDROP_INSET end
+	pcall(backdrop.ClearAllPoints, backdrop)
+	pcall(backdrop.SetPoint, backdrop, point, tt, point, x, y)
+	pcall(backdrop.SetWidth, backdrop, width - BACKDROP_INSET * 2)
+	pcall(backdrop.SetHeight, backdrop, height - BACKDROP_INSET * 2)
 end
 
 S:AddBlizzardSkin("tooltip", LoadSkin)

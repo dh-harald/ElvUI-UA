@@ -336,6 +336,30 @@ local function AddTargetLines(tt, unit)
 	end
 end
 
+-- Functions an addon skin registers to add its own lines to a unit tooltip,
+-- called as func(tt, unit) after every rewrite, before the frame is laid out.
+-- They only call AddLine / AddDoubleLine. Lines added outside of this change
+-- the line count UpdateUnitTooltip recognises a finished fill by, which makes
+-- it rewrite the tooltip again on every frame.
+local unitLineProviders = {}
+
+function TT:AddUnitLineProvider(func)
+	table.insert(unitLineProviders, func)
+end
+
+-- Runs the layout of a shown tooltip again after its lines changed. A
+-- FontString:SetText on a shown tooltip does not resize it on UA, and Show()
+-- on an already shown tooltip does not either (a longer rewritten line came
+-- out truncated to "..."). A changed SetMinimumWidth value re-runs the layout
+-- immediately (measured on UA; ClearLines resets it to 0 on every fill), so it
+-- is stepped to 1 and back to 0 to leave no minimum behind. Show() is kept for
+-- the legacy client, which re-lays out on it.
+function TT:Relayout(tt)
+	tt:SetMinimumWidth(1)
+	tt:SetMinimumWidth(0)
+	tt:Show()
+end
+
 -- Rewrites GameTooltip in place after the client filled it for `unit`.
 --
 -- UPDATE_MOUSEOVER_UNIT and a unit frame's own call can both reach the same
@@ -378,16 +402,12 @@ function TT:UpdateUnitTooltip(unit)
 		bar:SetStatusBarColor(c.r, c.g, c.b)
 	end
 
-	-- A FontString:SetText on a shown tooltip does not resize it on UA, and
-	-- Show() on an already shown tooltip does not either (a longer rewritten
-	-- line came out truncated to "..."). A changed SetMinimumWidth value
-	-- re-runs the layout immediately (measured on UA; ClearLines resets it to
-	-- 0 on every fill), so it is stepped to 1 and back to 0 to leave no
-	-- minimum behind. Show() is kept for the legacy client, which re-lays out
-	-- on it.
-	tt:SetMinimumWidth(1)
-	tt:SetMinimumWidth(0)
-	tt:Show()
+	local i
+	for i = 1, getn(unitLineProviders) do
+		pcall(unitLineProviders[i], tt, unit)
+	end
+
+	self:Relayout(tt)
 
 	self.lastNumLines = tt:NumLines()
 	self:UpdateHealthText()
@@ -841,6 +861,17 @@ local function CountItem(id, withBags, withBank)
 	return bags, bank
 end
 
+-- Functions an addon skin registers to add its own lines to an item tooltip,
+-- called as func(tip, link) on every fill, above the lines added here. A bag
+-- button refills GameTooltip every frame, so lines added outside of the fill
+-- do not last. A provider skips a tooltip that still carries its lines: a
+-- refill does not always clear it.
+local itemLineProviders = {}
+
+function TT:AddItemLineProvider(func)
+	table.insert(itemLineProviders, func)
+end
+
 -- Appends sell price, item count and item id (real ElvUI's itemPrice,
 -- itemCount, spellID) to an item tooltip the client has just filled for
 -- `link`. The price is skipped while a merchant window is open, as in real
@@ -858,7 +889,12 @@ function TT:AddItemLines(tip, link, count)
 	StripTrailingExtras(tip)
 
 	local db = self.db
-	local added = false
+	local before = tip:NumLines()
+	local i
+	for i = 1, getn(itemLineProviders) do
+		pcall(itemLineProviders[i], tip, link)
+	end
+	local added = tip:NumLines() ~= before
 
 	if db.itemPrice and not (MerchantFrame and MerchantFrame:IsShown()) then
 		local LIP = LibStub("ItemPrice-1.1", true)

@@ -4,4 +4,5 @@
 	<Script file="OpenMapVanilla.lua"/>
 	<Script file="PunyAuras.lua"/>
 	<Script file="UnderCut.lua"/>
+	<Script file="UnrealQuest.lua"/>
 </Ui>

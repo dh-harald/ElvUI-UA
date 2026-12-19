@@ -12,6 +12,7 @@ local ADDON_FOLDERS = {
 	openmapvanilla = "OpenMapVanilla",
 	punyauras = "PunyAuras",
 	undercut = "UnderCut",
+	unrealquest = "unrealQuest",
 }
 
 E.Options.args.skins = {
@@ -196,6 +197,7 @@ E.Options.args.skins = {
 				openmapvanilla = { type = "toggle", name = "OpenMap Vanilla", desc = SKIN_DESC },
 				punyauras = { type = "toggle", name = "PunyAuras", desc = SKIN_DESC },
 				undercut = { type = "toggle", name = "UnderCut", desc = SKIN_DESC },
+				unrealquest = { type = "toggle", name = "Unreal Quest", desc = SKIN_DESC },
 			},
 		},
 	},

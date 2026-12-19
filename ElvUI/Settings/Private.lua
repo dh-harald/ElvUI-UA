@@ -120,6 +120,7 @@ V.skins = {
 		openmapvanilla = true,
 		punyauras = true,
 		undercut = true,
+		unrealquest = true,
 	},
 	blizzard = {
 		enable = true,

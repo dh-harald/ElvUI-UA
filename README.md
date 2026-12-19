@@ -194,8 +194,11 @@ Two addons ship together:
   LibConfig-1.0 options window (ElvUI's own config included) and the
   PunyAuras options window take ElvUI's border, backdrop and value colours
   and the UI font, UnderCut's auction tabs and price tooltip match the
-  skinned Auction House, and OpenMap Vanilla's world map gets ElvUI's window
-  and buttons; each can be switched off under Skins (Ace3, AddOns)
+  skinned Auction House, OpenMap Vanilla's world map gets ElvUI's window
+  and buttons, and Unreal Quest's objective progress goes straight into
+  ElvUI's tooltip instead of a second window over it, with its quest tracker
+  in ElvUI's flat look (ElvUI's Quest Log skin also keeps its own layout next
+  to it); each can be switched off under Skins (Ace3, AddOns)
 - Mailbox: open several mails at once (all of them, or the ones ticked with
   a checkbox), send the ticked ones back to their senders, stop a run in
   progress, Shift-click or Ctrl-click a row to take or return that one mail,
