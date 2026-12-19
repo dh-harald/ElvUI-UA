@@ -635,7 +635,7 @@ function UF:ShowUnitTooltip(frame)
 		-- and the tooltip comes back on its own if the unit reappears
 		-- while the cursor is still on the frame (a pet being resummoned,
 		-- a new target while hovering the ToT frame). Latched, because the
-		-- refresh loop would otherwise re-trigger `FadeOut` every 0.25s and
+		-- refresh loop would otherwise keep re-triggering `FadeOut` and
 		-- restart the fade forever, leaving the tooltip permanently
 		-- half-visible instead of gone.
 		if not frame.elvTooltipHidden then
@@ -646,7 +646,7 @@ function UF:ShowUnitTooltip(frame)
 	end
 	frame.elvTooltipHidden = nil
 
-	-- Tooltip visibility (unitFrames modifier, combat). The 0.25s refresh
+	-- Tooltip visibility (unitFrames modifier, combat). The refresh
 	-- runs this again, so pressing or releasing the modifier while hovering
 	-- shows or hides the tooltip without leaving the frame.
 	if E.Tooltip and E.Tooltip:IsSuppressed("unitFrames") then
@@ -673,24 +673,23 @@ function UF:ShowUnitTooltip(frame)
 			return
 		end
 		pcall(GameTooltip.Show, GameTooltip)
-		-- The Tooltip module restyles world units from UPDATE_MOUSEOVER_UNIT,
-		-- which does not cover a SetUnit on a frame's own unit token, and the
-		-- GameTooltip setters cannot be hooked on UA -- so the rewrite is
-		-- called directly after the fill.
+		-- The Tooltip module rewrites the fill from its SetUnit wrapper, but
+		-- only on a shown tooltip. This call covers a fill that became visible
+		-- with the Show() above; on an already rewritten one it does nothing.
 		if E.Tooltip then
 			pcall(E.Tooltip.UpdateUnitTooltip, E.Tooltip, unit)
 		end
 	end
 end
 
--- FadeOut first, Hide as the fallback -- matches native `UnitFrame_OnLeave`
--- (FrameXML/UnitFrame.lua) and `UnrealUI`'s own note that a bare
--- Hide() makes the tooltip vanish the instant the cursor crosses the edge
--- instead of easing out the way the rest of the UI does.
+-- Leaves the screen the way a world unit's tooltip does on the same client:
+-- on UA at once (the Tooltip module hides that one as soon as the cursor is
+-- off the unit), on the legacy client with the native fade, which is also what
+-- the native `UnitFrame_OnLeave` uses (FrameXML/UnitFrame.lua).
 function UF:HideUnitTooltip(frame)
 	if not GameTooltip then return end
 	if frame then frame.elvTooltipActive = nil end
-	if not pcall(GameTooltip.FadeOut, GameTooltip) then
+	if ElvUI.Compat.isUA or not pcall(GameTooltip.FadeOut, GameTooltip) then
 		pcall(GameTooltip.Hide, GameTooltip)
 	end
 end
@@ -704,7 +703,11 @@ end
 -- frame-tick when nothing is hovered. Reads `arg1` (the elapsed time)
 -- from the global, matching this file's own existing OnUpdate convention
 -- (see the castbar tick) rather than a direct handler argument.
-local TOOLTIP_UPDATE_INTERVAL = 0.25
+--
+-- On UA it runs every frame: the client fades a frame's unit tooltip while the
+-- cursor is still on the frame, and a refill undoes that. At 0.25s the tooltip
+-- pulses between the two.
+local TOOLTIP_UPDATE_INTERVAL = ElvUI.Compat.isUA and 0 or 0.25
 
 -- RENAMED from `EnableUnitClick` -- it now wires the whole
 -- mouse surface (target, menu, tooltip), not just the click. Every

@@ -13,7 +13,8 @@
 --     every mouseover-unit change, including a sweep between two overlapping
 --     NPC models where GameTooltip never hides (so its OnShow does not fire),
 --     and GameTooltip is already filled with the new unit when it arrives.
---   * a direct call from UnitFrames' own ShowUnitTooltip for frame units.
+--   * a wrapped GameTooltip:SetUnit for units an addon's frame shows, ElvUI's
+--     own unit frames included.
 --   * a post-hook on the GameTooltip_SetDefaultAnchor global for placement.
 --     Measured on UA: the client calls it for world units, unit frames and
 --     action buttons alike, BEFORE the tooltip is filled, and a position set
@@ -35,7 +36,7 @@
 -- Visibility (TT:IsSuppressed / TT:ApplyVisibility) hides a tooltip by owner
 -- category unless the chosen modifier is held, or always while in combat:
 --   * unitFrames: checked by UnitFrames' own ShowUnitTooltip before it fills
---     the tooltip. Its 0.25s refresh re-checks, so pressing or releasing the
+--     the tooltip. Its periodic refresh re-checks, so pressing or releasing the
 --     modifier over a unit frame shows or hides the tooltip on both clients.
 --   * bags: the bag and bank hover post-hooks, on both clients. While the
 --     cursor stays on the item, pressing or releasing the modifier shows or
@@ -377,6 +378,7 @@ function TT:UpdateUnitTooltip(unit)
 	local current = LeftText(1):GetText()
 	if not name or not current or not find(current, name, 1, true) then return end
 	self.currentUnit = unit
+	self.currentName = name
 	if not FindLine(tt, 2, LEVEL_TEXT) and tt:NumLines() == self.lastNumLines then return end
 
 	local db = self.db
@@ -1687,6 +1689,21 @@ function TT:HookItemSetters()
 	for name, resolve in pairs(ITEM_SETTERS) do
 		WrapSetter(tt, name, resolve)
 	end
+
+	-- A unit tooltip is rewritten in the same call that fills it. On UA the
+	-- client fades the tooltip of a unit shown by a frame even with the cursor
+	-- still on it (measured: GetAlpha() stays 1, SetAlpha(1) does not stop it);
+	-- only a SetUnit on every frame keeps it solid, and a rewrite coming later
+	-- than that would leave the native text on screen in between.
+	local setUnit = tt.SetUnit
+	if type(setUnit) ~= "function" then return end
+	tt.SetUnit = function(self, unit)
+		local caller = this
+		local built = setUnit(self, unit)
+		if self == GameTooltip then pcall(TT.UpdateUnitTooltip, TT, unit) end
+		this = caller
+		return built
+	end
 end
 
 -- Chains `handler(frame)` after the frame's existing script, keeping the
@@ -1898,6 +1915,11 @@ end
 -- tooltip is filled for its own token ("target", "party1", ...), not for
 -- "mouseover".
 --
+-- On UA a world unit's tooltip can stay on screen after the cursor has left
+-- the unit, so it is hidden once "mouseover" is gone. The first line has to
+-- name that unit still: going from a unit straight to a button, the tooltip
+-- already belongs to the button.
+--
 -- The same child's OnHide drops the remembered comparison item and hides the
 -- comparison tooltips when GameTooltip hides.
 --
@@ -1907,13 +1929,19 @@ end
 function TT:HookRefill()
 	local refresh = CreateFrame("Frame", nil, GameTooltip)
 	refresh:SetScript("OnUpdate", function()
+		if ElvUI.Compat.isUA and TT.currentUnit == "mouseover" and not UnitExists("mouseover") then
+			local text, name = LeftText(1):GetText(), TT.currentName
+			TT.currentUnit, TT.currentName = nil, nil
+			if name and text and find(text, name, 1, true) then GameTooltip:Hide() end
+			return
+		end
 		if TT.currentUnit then
 			pcall(TT.UpdateUnitTooltip, TT, TT.currentUnit)
 			pcall(TT.UpdateHealthText, TT)
 		end
 	end)
 	refresh:SetScript("OnHide", function()
-		TT.currentUnit = nil
+		TT.currentUnit, TT.currentName = nil, nil
 		pcall(TT.ClearCompareItem, TT)
 	end)
 

@@ -44,6 +44,9 @@ local cache = {}
 -- number of lines above ours, and how many are ours.
 local added = { count = 0, base = 0 }
 
+-- The entity key of the unit the tooltip was last seen naming.
+local unitKey
+
 local function StripColors(text)
 	text = gsub(text, "|c%x%x%x%x%x%x%x%x", "")
 	text = gsub(text, "|r", "")
@@ -167,11 +170,36 @@ local function FitBody(tt, key, stamp)
 	if not same then S:SetTooltipBodySize(tt, point, width, height) end
 end
 
+-- Our relayout keeps a world object's tooltip on screen after the cursor has
+-- left it, and no unit or event tells that it has. The client's refill does: it
+-- comes on every frame of the hover and then stops. `fills` counts the
+-- consecutive frames whose refill wiped our lines, `quiet` the frames since the
+-- last one.
+local LEFT_FRAMES = 3
+local refill = { fills = 0, quiet = 0 }
+
+-- Whether the tooltip is an object's and went without a refill this frame. It
+-- is hidden on the LEFT_FRAMESth such frame in a row.
+local function HasLeftObject(tt, text, lastText)
+	if refill.fills < 2 or text ~= lastText or not added.key or added.count == 0
+			or not StillThere(tt, added.key) then
+		refill.quiet = 0
+		return false
+	end
+	refill.quiet = refill.quiet + 1
+	if refill.quiet >= LEFT_FRAMES then
+		refill.fills, refill.quiet = 0, 0
+		tt:Hide()
+	end
+	return true
+end
+
 -- The Tooltip module asks for our lines from inside its own pass over a unit
 -- or item tooltip.
 local function AddLines(tt)
 	if tt ~= GameTooltip then return end
 	ReleaseBody()
+	refill.fills = 0
 	local text = LineText(1)
 	local key = text and UQ.NameKey(StripColors(text))
 	if not key or StandsDown() then
@@ -188,12 +216,6 @@ local function NamesUnit(text, unit)
 	if not unit or not UnitExists(unit) then return false end
 	local name = UnitName(unit)
 	return name ~= nil and name ~= "" and find(text, name, 1, true) ~= nil
-end
-
--- True for a tooltip the Tooltip module rewrites (or is about to).
-local function IsRewrittenUnit(text)
-	if not E.private.tooltip.enable then return false end
-	return NamesUnit(text, TT.currentUnit) or NamesUnit(text, "mouseover")
 end
 
 -- New quest progress or respawn data while the tooltip stays open. Fewer lines
@@ -236,20 +258,34 @@ local function CheckTooltip()
 		return
 	end
 	local now = GetTime()
-	if text == lastText and tt:NumLines() == lastCount and now < nextCheck then return end
+	if HasLeftObject(tt, text, lastText) then return end
+	if text == lastText and tt:NumLines() == lastCount and now < nextCheck then
+		refill.fills = 0
+		return
+	end
 	nextCheck = now + CHECK_INTERVAL
 
 	local key = UQ.NameKey(StripColors(text))
 	local standsDown = StandsDown()
 	if body and (body.key ~= key or standsDown) then ReleaseBody() end
 	if key and not standsDown then
-		local isUnit = IsRewrittenUnit(text)
+		local named = NamesUnit(text, TT.currentUnit) or NamesUnit(text, "mouseover")
+		local isUnit = named and E.private.tooltip.enable
+		if named then
+			unitKey = key
+		elseif unitKey == key then
+			-- The tooltip of a unit the cursor has left, on its way out. Show()
+			-- from here would keep it on screen.
+			return
+		end
 		if StillThere(tt, key) then
 			-- A unit fill the module has not rewritten yet is left to it.
 			if not isUnit or tt:NumLines() == TT.lastNumLines then UpdateShown(tt, key, isUnit) end
 		elseif not isUnit then
 			local lines, stamp = QuestLines(key)
 			Append(tt, key, lines, stamp)
+			refill.fills = not named and refill.key == key and refill.fills + 1 or 1
+			refill.key = key
 			if added.count > 0 then
 				TT:Relayout(tt)
 				FitBody(tt, key, stamp)
@@ -303,6 +339,7 @@ local function InstallQuestLines()
 	watcher:SetScript("OnHide", function()
 		if body then releaser:Show() end
 		added.key = nil
+		unitKey = nil
 		lastText = nil
 	end)
 end
