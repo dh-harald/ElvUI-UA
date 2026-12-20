@@ -543,7 +543,9 @@ function A:Initialize()
 
 	self.DebuffFrame = self:CreateAuraHeader("ElvUIPlayerDebuffs", "debuff")
 	if mmHolder then
-		self.DebuffFrame:SetPoint("BOTTOMRIGHT", mmHolder, "BOTTOMLEFT", -8, 4)
+		-- Level with the bottom of the data panels under the minimap, which
+		-- leaves the buff rows above their full height.
+		self.DebuffFrame:SetPoint("BOTTOMRIGHT", mmHolder, "BOTTOMLEFT", -8, -22)
 	else
 		self.DebuffFrame:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -200, -240)
 	end

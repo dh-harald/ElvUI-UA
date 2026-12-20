@@ -2,8 +2,7 @@
 --
 -- Repositions/resizes the Blizzard Minimap into a plain square ElvUI-style
 -- holder with a border, hides the default chrome (border textures, zoom
--- buttons, toggle button), adds a PvP-colored zone text header above the
--- map, repositions the calendar/mail/battlefield-queue icons, persists/
+-- buttons, toggle button), draws the PvP-colored zone name on the map, repositions the calendar/mail/battlefield-queue icons, persists/
 -- restores zoom level, and switches to mouse-wheel zoom. Ported from real
 -- ElvUI's Modules/Maps/Minimap.lua (ElvUI-vanilla), scoped down --
 -- deliberately NOT included: the right-click menu, Farm Mode.
@@ -19,17 +18,9 @@
 --     check) -- matches real ElvUI's own design (the PRIVATE_RL/
 --     StaticPopup call in its `set`), not a limitation introduced here.
 --
--- UA note: UnrealUI's own minimap.lua (UnrealUI/modules/minimap.lua)
--- documents that the native Minimap renders in a special pass *beneath*
--- ordinary frames on this engine -- any frame placed on top of the map
--- surface ends up hidden behind it. The border holder sits BEHIND Minimap
--- (Minimap is reparented onto it, not the other way around), and the zone
--- text header lives ABOVE the map in its own strip (Minimap is anchored to
--- the BOTTOM of the now-taller holder), not overlapping the map surface --
--- both stay clear of that quirk on purpose. The wheel-catcher frame below
--- IS spatially on top of the map, but it's a purely invisible event
--- catcher (no texture/content), so even if UA's render-layer quirk hides
--- it visually, that doesn't matter -- only input capture needs to work.
+-- The zone name is drawn by a child frame at the minimap buttons' frame
+-- level, in the minimap's own strata: that is what keeps it above the map
+-- surface on UA, the same as the calendar/mail icons.
 --
 -- Never call MinimapZoomIn:Click()/MinimapZoomOut:Click() -- Button:Click()
 -- is confirmed broken on UA. Minimap:SetZoom/:GetZoom are used directly
@@ -77,39 +68,73 @@ function GetMinimapShape()
 	return "ROUND"
 end
 
-local HEADER_HEIGHT = 20
+-- Width of the holder's visible edge around the map.
+local BORDER = 1
 
--- Zone-PvP-status coloring. friendly/hostile/contested RGB values copied
--- from real ElvUI-vanilla's own GetLocTextColor (ElvUI-vanilla/
--- ElvUI/Modules/Maps/Minimap.lua:46-57) -- only these three exist at this
--- API vintage (no sanctuary/arena, those are later-client pvpTypes).
---
--- `default` deliberately does NOT match that reference (which falls to
--- the same red as hostile for anything else) -- confirmed wrong in-game:
--- Bloodhoof Village, an ordinary home-faction starting town, showed red
--- for a Tauren character. Root cause, per UA's own API docs
--- (UnrealAzeroth_LuaAPI/en/functions.md and .../globals/
--- Location.md): GetZonePVPInfo() is a STUB on UA -- "Currently always
--- returns three nil values" -- so on UA this `default` entry isn't just a
--- sane fallback for unflagged zones, it's the ONLY color this module will
--- ever show there, period; real PvP-status coloring is simply unavailable
--- on this client (may still work on real 1.12.1, where the API isn't
--- stubbed). Plain white for `default` rather than friendly-green -- green
--- would falsely claim "safe" for a status we can't actually determine on
--- UA; white reads as neutral/unknown instead. Also means that if UA ever
--- stops stubbing GetZonePVPInfo(), coloring starts working on its own --
--- friendly/hostile/contested already return real colors today, only the
--- fallback needed to stop pretending to know.
+-- Zone-PvP-status colors, real ElvUI's values. `default` is for no
+-- status at all (dungeons): the contested yellow, as in retail ElvUI.
 local ZONE_COLORS = {
 	friendly = { 0.05, 0.85, 0.03 },
 	hostile = { 0.84, 0.03, 0.03 },
 	contested = { 0.9, 0.85, 0.05 },
-	default = { 1, 1, 1 },
+	default = { 0.9, 0.85, 0.05 },
 }
+
+-- Faction-controlled zones, from the 1.12.1 client's AreaTable.dbc (faction
+-- mask); every other outdoor zone there is contested. Keyed by GetRealZoneText
+-- names: enUS, deDE, frFR, esES, ruRU, zhCN, with both the 1.12 and the later
+-- spelling where they differ (names from pfQuest).
+local ZONE_OWNERS = {}
+do
+	local function Own(faction, names)
+		for _, name in ipairs(names) do
+			ZONE_OWNERS[name] = faction
+		end
+	end
+
+	Own("Alliance", {
+		"Dun Morogh", "Дун Морог", "丹莫罗",
+		"Elwynn Forest", "Wald von Elwynn", "Forêt d'Elwynn", "Bosque de Elwynn", "Элвиннский лес", "艾尔文森林",
+		"Loch Modan", "Лок Модан", "洛克莫丹",
+		"Westfall", "Marche de l'Ouest (Westfall)", "Marche de l'Ouest", "Páramos de Poniente", "Западный Край", "西部荒野",
+		"Teldrassil", "Тельдрассил", "泰达希尔",
+		"Darkshore", "Dunkelküste", "Sombrivage (Darkshore)", "Sombrivage", "Costa Oscura", "Темные берега", "黑海岸",
+		"Stormwind City", "Stormwind", "Sturmwind", "Cité de Stormwind", "Hurlevent", "Ciudad de Ventormenta", "Штормград", "暴风城",
+		"Ironforge", "Eisenschmiede", "Forgefer", "Forjaz", "Стальгорн", "铁炉堡",
+		"Darnassus", "Дарнас", "Дарнасс", "达纳苏斯",
+		"Deeprun Tram", "Die Tiefenbahn", "Tram des profondeurs", "Tren subterráneo", "Tranvía Subterráneo", "Подземный поезд", "矿道地铁",
+	})
+	Own("Horde", {
+		"Durotar", "Дуротар", "杜隆塔尔",
+		"The Barrens", "Brachland", "Les Tarides (the Barrens)", "Les Tarides", "Los Baldíos", "Степи", "贫瘠之地",
+		"Tirisfal Glades", "Tirisfal", "Clairières de Tirisfal", "Claros de Tirisfal", "Тирисфальские леса", "提瑞斯法林地",
+		"Silverpine Forest", "Silberwald", "Forêt des Pins argentés (Silverpine Forest)", "Forêt des Pins argentés", "Bosque de Argénteos", "Серебряный бор", "银松森林",
+		"Mulgore", "Мулгор", "莫高雷",
+		"Undercity", "Unterstadt", "Fossoyeuse", "Entrañas", "Подгород", "幽暗城",
+		"Orgrimmar", "Оргриммар", "奥格瑞玛",
+		"Thunder Bluff", "Donnerfels", "Les Pitons du Tonnerre", "Cima del Trueno", "Громовой Утес", "雷霆崖",
+	})
+end
+
+-- "friendly", "hostile", "contested" or nil. UA's GetZonePVPInfo always returns
+-- nil, so the zone table answers there; a real native value always wins.
+local function GetZonePvPType()
+	local ok, pvpType = pcall(GetZonePVPInfo)
+	if ok and pvpType then return pvpType end
+	if not ElvUI.Compat.isUA then return nil end
+
+	local okZone, zone = pcall(GetRealZoneText)
+	local okFaction, faction = pcall(UnitFactionGroup, "player")
+	if not okZone or not zone or zone == "" or not okFaction or not faction then return nil end
+
+	local owner = ZONE_OWNERS[zone]
+	if not owner then return "contested" end
+	return owner == faction and "friendly" or "hostile"
+end
 
 -- Real ElvUI's list (Maps/Minimap.lua). `MinimapZoneTextButton` carries the
 -- native gold zone name; this module draws its own (`ElvUIMinimapZoneText`)
--- in the holder's header, right where the native one sits. The two `*Border`
+-- on the map. The two `*Border`
 -- entries are the round gold rings around the mail and battleground icons;
 -- only the ring goes, the icons themselves stay.
 local CHROME_TO_HIDE = {
@@ -413,8 +438,8 @@ function M:UpdateSettings()
 	if not self.holder then return end -- module disabled, nothing built
 
 	local size = E.db.general.minimap.size or 176
-	self.holder:SetWidth(size + 8)
-	self.holder:SetHeight(size + 8 + HEADER_HEIGHT)
+	self.holder:SetWidth(size + BORDER * 2)
+	self.holder:SetHeight(size + BORDER * 2)
 	pcall(Minimap.SetWidth, Minimap, size)
 	pcall(Minimap.SetHeight, Minimap, size)
 	if self.zoneText then
@@ -463,8 +488,8 @@ function M:Initialize()
 	-- MEDIUM windows, so a bag column climbing into it opened underneath.
 	-- Set before any child is created and before the reparent below.
 	holder:SetFrameStrata("BACKGROUND")
-	holder:SetWidth(size + 8)
-	holder:SetHeight(size + 8 + HEADER_HEIGHT)
+	holder:SetWidth(size + BORDER * 2)
+	holder:SetHeight(size + BORDER * 2)
 	holder:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -4, -4)
 
 	-- Movable via /moveui (Core/Movers.lua) -- real ElvUI registers its own
@@ -484,17 +509,20 @@ function M:Initialize()
 
 	pcall(Minimap.SetParent, Minimap, holder)
 	Minimap:ClearAllPoints()
-	Minimap:SetPoint("BOTTOM", holder, "BOTTOM", 0, 4)
+	Minimap:SetPoint("BOTTOM", holder, "BOTTOM", 0, BORDER)
 	pcall(Minimap.SetWidth, Minimap, size)
 	pcall(Minimap.SetHeight, Minimap, size)
 	pcall(Minimap.SetMaskTexture, Minimap, "Interface\\ChatFrame\\ChatFrameBackground")
 
 	HideChrome()
 
-	-- Zone text -- header strip ABOVE the map, not overlaid on it (see the
-	-- UA note at the top of this file for why).
-	local zoneText = holder:CreateFontString("ElvUIMinimapZoneText", "OVERLAY", "GameFontNormal")
-	zoneText:SetPoint("TOP", holder, "TOP", 0, -4)
+	-- Zone name on the map's top edge. Its own mouse-less frame, at the minimap
+	-- buttons' level, so the map surface does not cover it.
+	local zoneFrame = CreateFrame("Frame", nil, holder)
+	zoneFrame:SetAllPoints(Minimap)
+	zoneFrame:SetFrameLevel(ICON_LEVEL)
+	local zoneText = zoneFrame:CreateFontString("ElvUIMinimapZoneText", "OVERLAY", "GameFontNormal")
+	zoneText:SetPoint("TOP", zoneFrame, "TOP", 0, -2)
 	zoneText:SetWidth(size)
 	zoneText:SetJustifyH("CENTER")
 	self.zoneText = zoneText
@@ -529,8 +557,7 @@ function M:Initialize()
 		end
 		zoneText:SetText((ok and zoneName) or "")
 
-		local okPvp, pvpType = pcall(GetZonePVPInfo)
-		local color = (okPvp and ZONE_COLORS[pvpType]) or ZONE_COLORS.default
+		local color = ZONE_COLORS[GetZonePvPType() or "default"] or ZONE_COLORS.default
 		zoneText:SetTextColor(color[1], color[2], color[3])
 	end
 
