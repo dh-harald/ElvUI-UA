@@ -2220,12 +2220,6 @@ end
 local SLIDER_DRAG_CAPTURE_INSET = -4000
 local SLIDER_DRAG_MAX_SECONDS = 60
 
--- Fallback granularity for the drag when the client won't say what the
--- slider's real step is -- see `SetValueFromCursor`'s own note. Derived
--- from the slider's OWN min/max, never a fixed value, so it stays correct
--- whatever range a slider happens to carry.
-local SLIDER_FALLBACK_STEPS = 10
-
 -- How far the groove-covering surface stops short of the slider's bottom
 -- edge, so it can't clip the `Low`/`High` labels. Derived from the
 -- template, not tuned by eye -- see the call site.
@@ -2554,37 +2548,16 @@ function S:StyleOptionsSlider(slider)
 				-- STEP SNAPPING. The native drag snaps to `SetValueStep`, so the legacy
 				-- client -- still on its own drag -- DOES step, and this
 				-- overlay has to match it or the two clients drift apart.
-				-- `SetValue` does not snap by itself.
-				--
-				-- Ask first, guess second:
-				--  * `GetValueStep()` if the client has it. MEASURED absent
-				--    on UA (`Dump` prints `step=ERR`), which is what its own
-				--    docs claim -- asked anyway, because this project's rule
-				--    is to verify those docs rather than trust them, and one
-				--    pcall is the whole cost. Keep the call: a client update
-				--    that adds the getter then fixes this for free.
-				--  * otherwise `SLIDER_FALLBACK_STEPS` divisions of the
-				--    slider's OWN range. Not a hardcoded 0.1 -- for the
-				--    0..1 volume sliders it happens to land exactly on the
-				--    native 0.1 (measured: a native click snapped to
-				--    `0.1000`), and for any other range it stays
-				--    proportionate. The client DOES know the real step
-				--    internally, it just won't hand it over; recovering it
-				--    for real would mean harvesting every `SetValueStep`
-				--    call in the UI, which is explicitly out of scope for
-				--    now. If a slider ever turns out to need a
-				--    finer step than a tenth, that is the moment to
-				--    revisit -- not before.
+				-- `SetValue` does not snap by itself. `GetValueStep` works
+				-- on UA (measured), although its API docs list it as
+				-- missing; without a usable step the value stays unsnapped.
 				--
 				-- `math.floor(x + 0.5)` rather than the `%` operator: `%`
 				-- as an arithmetic op does not PARSE on Lua 5.0.3 and this
 				-- file has to load on the legacy client too.
 				local okStep, step = pcall(slider.GetValueStep, slider)
 				step = okStep and tonumber(step)
-				if not (step and step > 0) then
-					step = span / SLIDER_FALLBACK_STEPS
-				end
-				if step > 0 then
+				if step and step > 0 then
 					value = minValue + math.floor((value - minValue) / step + 0.5) * step
 					if value < minValue then value = minValue end
 					if value > maxValue then value = maxValue end
@@ -5692,14 +5665,8 @@ function S:Dump(target, childIndex)
 	-- eye is exactly how this window burned a round already (the
 	-- Microphone Gain that turned out not to save on an UNSKINNED client
 	-- either), so the value gets read out instead of estimated.
-	--
-	-- `step=` also settles an open question outright: UA's own docs say
-	-- there is no `GetValueStep` (UnrealAzeroth_LuaAPI/en/widgets/
-	-- Slider.md), which is why `S:StyleOptionsSlider`'s drag can't snap
-	-- there while the legacy client -- still on its native drag -- does
-	-- step (live-confirmed). If this prints a number on UA, the
-	-- doc is stale and the snap can be made to work; if it prints ERR,
-	-- there is no step to read and that avenue is closed.
+	-- `step=` is what `S:StyleOptionsSlider`'s drag snaps to; `ERR` means
+	-- the client gave no step and the drag does not snap.
 	if okType and objType == "Slider" then
 		local function ask(method)
 			local okCall, value = pcall(frame[method], frame)
