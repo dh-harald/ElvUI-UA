@@ -1,3 +1,20 @@
+# [0.18.0](https://github.com/dh-harald/ElvUI-UA/compare/v0.17.0...v0.18.0) (2026-12-24)
+
+
+### Bug Fixes
+
+* **Minimap:** zone name on the map, zone PvP colour on Unreal Azeroth ([2530fd7](https://github.com/dh-harald/ElvUI-UA/commit/2530fd72a19d0923b731870754ef958b1d741d72))
+* **skins:** drop the slider step fallback ([7f342fb](https://github.com/dh-harald/ElvUI-UA/commit/7f342fbed6b8dcc9f00a6d3733cb2ef56fb8fa0f))
+* **skins:** use the native slider drag on Unreal Azeroth ([04b0481](https://github.com/dh-harald/ElvUI-UA/commit/04b0481d5be8d58697b7911e1acbc1d733cab5a4))
+* **Tooltip:** pulsing and stuck unit tooltips on Unreal Azeroth ([79c3068](https://github.com/dh-harald/ElvUI-UA/commit/79c3068583631cedf0900a68a054124293892151))
+
+
+### Features
+
+* **addonskins:** UnrealQuest ([5bdd136](https://github.com/dh-harald/ElvUI-UA/commit/5bdd136120a348ef8d44576a7a15a8fd33c796d0))
+* **QuestIcons:** more quest sources ([2638365](https://github.com/dh-harald/ElvUI-UA/commit/26383658f223fd56d474488686e248c08460c4e4))
+* **skins:** add OpenMapVanilla support ([612b617](https://github.com/dh-harald/ElvUI-UA/commit/612b617bc21f265693b6f50aadb0798415af9110))
+
 # [0.17.0](https://github.com/dh-harald/ElvUI-UA/compare/v0.16.0...v0.17.0) (2026-12-18)
 
 
